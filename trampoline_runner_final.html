@@ -1,0 +1,1212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Trampoline Runner</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: system-ui, sans-serif;
+    }
+    body {
+      background: #111;
+      color: #eee;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      min-height: 100vh;
+      padding: 10px;
+      gap: 10px;
+    }
+    #ui {
+      width: 800px;
+      max-width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    #title {
+      font-size: 1.4rem;
+      font-weight: 700;
+      text-align: center;
+    }
+    #menu, #hud {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      font-size: 0.9rem;
+    }
+    label {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    button {
+      cursor: pointer;
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: none;
+      font-weight: 600;
+      background: #3a8dff;
+      color: #fff;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.5);
+    }
+    button:hover {
+      filter: brightness(1.1);
+    }
+    button:active {
+      transform: translateY(1px);
+    }
+    #game-container {
+      position: relative;
+      max-width: 100%;
+    }
+    #game {
+      border-radius: 10px;
+      box-shadow: 0 0 15px rgba(0,0,0,0.7);
+      background: linear-gradient(#202638, #101014);
+      max-width: 100%;
+      touch-action: none; /* prevent scroll while playing */
+    }
+    #overlayText {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      color: #fff;
+      font-size: 1.6rem;
+      text-shadow: 0 0 6px #000;
+      text-align: center;
+      padding: 0 10px;
+    }
+    .small {
+      font-size: 0.75rem;
+      opacity: 0.7;
+      text-align: center;
+    }
+
+    /* Touch controls */
+    #touchControls {
+      width: 800px;
+      max-width: 100%;
+      margin-top: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .touch-group {
+      display: flex;
+      gap: 10px;
+    }
+    .touch-btn {
+      min-width: 70px;
+      min-height: 70px;
+      border-radius: 50%;
+      font-size: 1.5rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #2b2b2b;
+      box-shadow: 0 3px 10px rgba(0,0,0,0.6);
+    }
+    .touch-btn.active {
+      filter: brightness(1.4);
+      transform: translateY(1px);
+    }
+    #btnJump {
+      min-width: 90px;
+      min-height: 90px;
+      font-size: 1.6rem;
+      background: #40c463;
+    }
+
+    @media (max-width: 600px) {
+      #touchControls {
+        gap: 16px;
+      }
+      .touch-btn {
+        min-width: 64px;
+        min-height: 64px;
+      }
+      #btnJump {
+        min-width: 80px;
+        min-height: 80px;
+      }
+    }
+
+    #helpOverlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.8);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 50;
+    }
+    #helpContent {
+      background: #222;
+      padding: 16px;
+      border-radius: 12px;
+      max-width: 400px;
+      text-align: left;
+      box-shadow: 0 0 20px rgba(0,0,0,0.7);
+      font-size: 0.9rem;
+    }
+    #helpContent h2 {
+      margin-bottom: 8px;
+    }
+    #helpContent ul {
+      margin-left: 18px;
+      margin-bottom: 8px;
+    }
+  </style>
+</head>
+<body>
+  <div id="ui">
+    <div id="title">Trampoline Runner</div>
+
+    <div id="menu">
+      <label>
+        Player color:
+        <input type="color" id="playerColor" value="#3ad5ff">
+      </label>
+      <button id="startBtn">Start Game</button>
+      <button id="helpBtn">How to Play</button>
+      <span class="small">
+        Keyboard: Space / ↑ to jump · ←/→ to move · Touch: buttons or tap canvas to jump
+      </span>
+    </div>
+
+    <div id="hud" style="display:none;">
+      <span>Lives: <span id="livesDisplay">3</span></span>
+      <span>Score: <span id="scoreDisplay">0</span></span>
+      <span>Best: <span id="bestDisplay">0</span></span>
+      <span>Shield: <span id="shieldDisplay">0</span></span>
+      <span>Combo: <span id="comboDisplay">x1.0</span></span>
+      <button id="muteBtn">🔊</button>
+      <button id="pauseBtn">Pause</button>
+      <button id="restartBtn" style="display:none;">Play Again</button>
+    </div>
+  </div>
+
+  <div id="game-container">
+    <canvas id="game" width="800" height="450"></canvas>
+    <div id="overlayText"></div>
+  </div>
+
+  <!-- TOUCH CONTROLS -->
+  <div id="touchControls">
+    <div class="touch-group">
+      <button id="btnLeft" class="touch-btn">◀</button>
+      <button id="btnRight" class="touch-btn">▶</button>
+    </div>
+    <button id="btnJump" class="touch-btn">⤴</button>
+  </div>
+
+  <!-- HOW TO PLAY OVERLAY -->
+  <div id="helpOverlay">
+    <div id="helpContent">
+      <h2>How to Play</h2>
+      <ul>
+        <li><b>Goal:</b> Stay on the trampolines and rack up score.</li>
+        <li>Tap or press jump while on a trampoline to bounce.</li>
+        <li>Move left/right to dodge beams and walls.</li>
+        <li>Collect coins for extra points.</li>
+        <li>Pick up shields to block the next hit.</li>
+        <li>Keep bouncing without getting hit to increase your combo multiplier.</li>
+        <li>Falling off the trampolines is instant game over.</li>
+        <li>Game gets faster over time – good luck!</li>
+      </ul>
+      <button id="closeHelpBtn">Got it</button>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+
+    const startBtn = document.getElementById("startBtn");
+    const restartBtn = document.getElementById("restartBtn");
+    const playerColorInput = document.getElementById("playerColor");
+    const livesDisplay = document.getElementById("livesDisplay");
+    const scoreDisplay = document.getElementById("scoreDisplay");
+    const bestDisplay = document.getElementById("bestDisplay");
+    const shieldDisplay = document.getElementById("shieldDisplay");
+    const comboDisplay = document.getElementById("comboDisplay");
+    const hud = document.getElementById("hud");
+    const menu = document.getElementById("menu");
+    const overlayText = document.getElementById("overlayText");
+
+    const btnLeft = document.getElementById("btnLeft");
+    const btnRight = document.getElementById("btnRight");
+    const btnJump = document.getElementById("btnJump");
+    const muteBtn = document.getElementById("muteBtn");
+    const pauseBtn = document.getElementById("pauseBtn");
+    const helpBtn = document.getElementById("helpBtn");
+    const helpOverlay = document.getElementById("helpOverlay");
+    const closeHelpBtn = document.getElementById("closeHelpBtn");
+
+    const GRAVITY = 0.5;
+    const JUMP_VELOCITY = -12;
+    const MOVE_SPEED = 4;
+    const WORLD_SPEED_BASE = 4;
+    const INVINCIBLE_TIME = 1.0;
+    const RAGDOLL_TIME = 0.4;
+    const STORAGE_KEY = "trampolineRunnerHighScore";
+
+    const GAME_STATE = {
+      MENU: "menu",
+      COUNTDOWN: "countdown",
+      PLAYING: "playing",
+      PAUSED: "paused",
+      GAME_OVER: "gameOver",
+    };
+
+    let gameState = GAME_STATE.MENU;
+
+    const player = {
+      x: 150,
+      y: 200,
+      vy: 0,
+      width: 30,
+      height: 50,
+      color: "#3ad5ff",
+      lives: 3,
+      onTrampoline: false,
+      invincibleTimer: 0,
+      ragdollTimer: 0,
+      ragdollAngle: 0,
+    };
+
+    let trampolines = [];
+    let obstacles = [];
+    let coins = [];
+    let powerUps = []; // shield pickups
+    let particles = [];
+    let floatTexts = [];
+
+    let score = 0;
+    let highScore = 0;
+
+    let keys = {};
+    let lastTimestamp = 0;
+
+    // Touch control state
+    let touchLeft = false;
+    let touchRight = false;
+
+    // Difficulty & shake
+    let difficultyTimer = 0;
+    let worldSpeed = WORLD_SPEED_BASE;
+    let shakeTime = 0;
+    let shakeMaxTime = 0;
+    let shakeMagnitude = 0;
+
+    // Shield
+    let shieldCharges = 0;
+
+    // Combo
+    let comboCount = 0;
+    let comboMultiplier = 1;
+
+    // Countdown
+    let countdownValue = 3;
+    let countdownTimer = 0;
+    let countdownShowingGo = false;
+
+    // Audio
+    let audioCtx = null;
+    let isMuted = false;
+
+    function loadHighScore() {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      highScore = saved ? parseInt(saved, 10) || 0 : 0;
+      bestDisplay.textContent = highScore;
+    }
+
+    function saveHighScore() {
+      localStorage.setItem(STORAGE_KEY, String(highScore));
+    }
+
+    function ensureAudioContext() {
+      if (audioCtx || typeof AudioContext === "undefined") return;
+      audioCtx = new AudioContext();
+    }
+
+    function playBeep(freq, duration = 0.1, gain = 0.1) {
+      if (isMuted) return;
+      if (typeof AudioContext === "undefined") return;
+      ensureAudioContext();
+      if (!audioCtx) return;
+
+      const osc = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      osc.type = "square";
+      osc.frequency.value = freq;
+      g.gain.value = gain;
+
+      osc.connect(g);
+      g.connect(audioCtx.destination);
+
+      const now = audioCtx.currentTime;
+      osc.start(now);
+      osc.stop(now + duration);
+    }
+
+    function sfxBounce()   { playBeep(600, 0.06, 0.12); }
+    function sfxCoin()     { playBeep(900, 0.08, 0.12); }
+    function sfxHit()      { playBeep(200, 0.12, 0.18); }
+    function sfxGameOver() { playBeep(150, 0.4, 0.2); }
+    function sfxShield()   { playBeep(750, 0.12, 0.16); }
+    function sfxCountdown(){ playBeep(500, 0.09, 0.12); }
+    function sfxGo()       { playBeep(800, 0.12, 0.18); }
+
+    // Input handling (keyboard)
+    window.addEventListener("keydown", (e) => {
+      keys[e.code] = true;
+
+      if (e.code === "Space" || e.code === "ArrowUp") {
+        if (gameState === GAME_STATE.PLAYING) {
+          tryJump();
+        }
+        e.preventDefault();
+      }
+
+      if (e.code === "KeyP" || e.code === "Escape") {
+        togglePause();
+      }
+
+      if (e.code === "Enter" && gameState === GAME_STATE.GAME_OVER) {
+        resetGame();
+      }
+    });
+
+    window.addEventListener("keyup", (e) => {
+      keys[e.code] = false;
+    });
+
+    // Touch on canvas: jump or restart
+    canvas.addEventListener("touchstart", (e) => {
+      e.preventDefault();
+      if (gameState === GAME_STATE.PLAYING) {
+        tryJump();
+      } else if (gameState === GAME_STATE.GAME_OVER) {
+        resetGame();
+      }
+    }, { passive: false });
+
+    canvas.addEventListener("mousedown", () => {
+      if (gameState === GAME_STATE.PLAYING) {
+        tryJump();
+      } else if (gameState === GAME_STATE.GAME_OVER) {
+        resetGame();
+      }
+    });
+
+    startBtn.addEventListener("click", () => {
+      player.color = playerColorInput.value;
+      // Prepare game state & objects, but start with countdown
+      resetGame();
+      gameState = GAME_STATE.COUNTDOWN;
+      startCountdown();
+      menu.style.display = "none";
+      hud.style.display = "flex";
+    });
+
+    restartBtn.addEventListener("click", () => {
+      resetGame();
+      gameState = GAME_STATE.COUNTDOWN;
+      startCountdown();
+    });
+
+    muteBtn.addEventListener("click", () => {
+      isMuted = !isMuted;
+      muteBtn.textContent = isMuted ? "🔇" : "🔊";
+    });
+
+    pauseBtn.addEventListener("click", () => {
+      togglePause();
+    });
+
+    helpBtn.addEventListener("click", () => {
+      helpOverlay.style.display = "flex";
+    });
+
+    closeHelpBtn.addEventListener("click", () => {
+      helpOverlay.style.display = "none";
+    });
+
+    helpOverlay.addEventListener("click", (e) => {
+      if (e.target === helpOverlay) {
+        helpOverlay.style.display = "none";
+      }
+    });
+
+    // Touch button helpers
+    function makeHoldButton(button, onChange) {
+      const setActive = (active) => {
+        if (active) button.classList.add("active");
+        else button.classList.remove("active");
+        onChange(active);
+      };
+
+      button.addEventListener("touchstart", (e) => {
+        e.preventDefault();
+        setActive(true);
+      }, { passive: false });
+
+      button.addEventListener("touchend", (e) => {
+        e.preventDefault();
+        setActive(false);
+      }, { passive: false });
+
+      button.addEventListener("touchcancel", (e) => {
+        e.preventDefault();
+        setActive(false);
+      }, { passive: false });
+
+      button.addEventListener("mousedown", (e) => {
+        e.preventDefault();
+        setActive(true);
+      });
+
+      window.addEventListener("mouseup", () => {
+        setActive(false);
+      });
+    }
+
+    makeHoldButton(btnLeft, (active) => {
+      touchLeft = active;
+    });
+    makeHoldButton(btnRight, (active) => {
+      touchRight = active;
+    });
+
+    function activateJumpVisual() {
+      btnJump.classList.add("active");
+      setTimeout(() => btnJump.classList.remove("active"), 120);
+    }
+
+    btnJump.addEventListener("touchstart", (e) => {
+      e.preventDefault();
+      if (gameState === GAME_STATE.PLAYING) {
+        tryJump();
+        activateJumpVisual();
+      } else if (gameState === GAME_STATE.GAME_OVER) {
+        resetGame();
+        gameState = GAME_STATE.COUNTDOWN;
+        startCountdown();
+      }
+    }, { passive: false });
+
+    btnJump.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      if (gameState === GAME_STATE.PLAYING) {
+        tryJump();
+        activateJumpVisual();
+      } else if (gameState === GAME_STATE.GAME_OVER) {
+        resetGame();
+        gameState = GAME_STATE.COUNTDOWN;
+        startCountdown();
+      }
+    });
+
+    function togglePause() {
+      if (gameState === GAME_STATE.PLAYING) {
+        gameState = GAME_STATE.PAUSED;
+        overlayText.textContent = "Paused";
+        pauseBtn.textContent = "Resume";
+      } else if (gameState === GAME_STATE.PAUSED) {
+        gameState = GAME_STATE.PLAYING;
+        overlayText.textContent = "";
+        pauseBtn.textContent = "Pause";
+      }
+    }
+
+    function resetCombo() {
+      comboCount = 0;
+      comboMultiplier = 1;
+      comboDisplay.textContent = "x1.0";
+    }
+
+    function resetGame() {
+      player.x = 150;
+      player.y = 200;
+      player.vy = 0;
+      player.lives = 3;
+      player.invincibleTimer = 0;
+      player.ragdollTimer = 0;
+      player.ragdollAngle = 0;
+      score = 0;
+      shieldCharges = 0;
+      difficultyTimer = 0;
+      worldSpeed = WORLD_SPEED_BASE;
+      shakeTime = 0;
+      resetCombo();
+
+      trampolines = [];
+      obstacles = [];
+      coins = [];
+      powerUps = [];
+      particles = [];
+      floatTexts = [];
+
+      spawnInitialTrampolines();
+      updateHud();
+      overlayText.textContent = "";
+      restartBtn.style.display = "none";
+      pauseBtn.textContent = "Pause";
+    }
+
+    function updateHud() {
+      livesDisplay.textContent = player.lives;
+      scoreDisplay.textContent = score;
+      bestDisplay.textContent = highScore;
+      shieldDisplay.textContent = shieldCharges;
+      comboDisplay.textContent = "x" + comboMultiplier.toFixed(1);
+    }
+
+    function spawnInitialTrampolines() {
+      let x = 50;
+      const baseY = 350;
+
+      for (let i = 0; i < 8; i++) {
+        const width = 140;
+        trampolines.push({
+          x,
+          y: baseY + (Math.random() * 40 - 20),
+          width,
+          height: 18,
+          color: "#39ff88",
+        });
+        x += 200;
+      }
+    }
+
+    function spawnMoreTrampolines() {
+      if (trampolines.length === 0) return;
+
+      let maxX = Math.max(...trampolines.map(t => t.x + t.width));
+      const baseY = 350;
+
+      // Difficulty factor
+      const difficultyFactor = 1 + Math.min(difficultyTimer * 0.05, 1.0); // up to 2x
+
+      while (maxX < canvas.width + 400) {
+        const gap = 120 + Math.random() * (100 + (difficultyFactor - 1) * 40);
+        const width = 130 + Math.random() * 40;
+        const y = baseY + (Math.random() * 60 - 30);
+
+        const t = {
+          x: maxX + gap,
+          y,
+          width,
+          height: 18,
+          color: "#39ff88",
+        };
+        trampolines.push(t);
+
+        // Coin above some trampolines
+        if (Math.random() < 0.5) {
+          coins.push({
+            x: t.x + t.width / 2,
+            y: t.y - 60,
+            radius: 10,
+            collected: false,
+          });
+        }
+
+        // Obstacles near some trampolines (slightly more frequent later)
+        if (Math.random() < 0.35 + (difficultyFactor - 1) * 0.15) {
+          const isBeam = Math.random() < 0.5;
+          if (isBeam) {
+            obstacles.push({
+              x: t.x + t.width / 2,
+              y: t.y - 10,
+              width: 40,
+              height: 20,
+              type: "beam",
+              hit: false,
+              scored: false,
+            });
+          } else {
+            obstacles.push({
+              x: t.x + t.width / 2,
+              y: t.y - 90,
+              width: 40,
+              height: 70,
+              type: "wall",
+              hit: false,
+              scored: false,
+            });
+          }
+        }
+
+        // Rare shield power-up
+        if (Math.random() < 0.12) {
+          powerUps.push({
+            x: t.x + t.width / 2,
+            y: t.y - 90,
+            radius: 12,
+            type: "shield",
+            collected: false,
+          });
+        }
+
+        maxX = t.x + t.width;
+      }
+    }
+
+    function tryJump() {
+      if (player.onTrampoline) {
+        player.vy = JUMP_VELOCITY;
+        player.onTrampoline = false;
+        sfxBounce();
+      }
+    }
+
+    function rectsOverlap(a, b) {
+      return (
+        a.x < b.x + b.width &&
+        a.x + a.width > b.x &&
+        a.y < b.y + b.height &&
+        a.y + a.height > b.y
+      );
+    }
+
+    function startShake(duration, magnitude) {
+      shakeTime = duration;
+      shakeMaxTime = duration;
+      shakeMagnitude = magnitude;
+    }
+
+    // PARTICLES
+    function spawnParticles(x, y, count, color, speed = 60) {
+      for (let i = 0; i < count; i++) {
+        if (particles.length > 300) break; // simple cap
+        const angle = Math.random() * Math.PI * 2;
+        const s = speed * (0.4 + Math.random() * 0.6);
+        particles.push({
+          x,
+          y,
+          vx: Math.cos(angle) * s,
+          vy: Math.sin(angle) * s * 0.5,
+          life: 0.4 + Math.random() * 0.3,
+          maxLife: 0.7,
+          size: 2 + Math.random() * 3,
+          color,
+          gravity: 200,
+        });
+      }
+    }
+
+    function updateParticles(delta) {
+      const next = [];
+      for (const p of particles) {
+        p.life -= delta;
+        if (p.life <= 0) continue;
+        p.x += (p.vx - worldSpeed) * delta;
+        p.y += p.vy * delta;
+        p.vy += p.gravity * delta;
+        next.push(p);
+      }
+      particles = next;
+    }
+
+    function drawParticles() {
+      for (const p of particles) {
+        const alpha = Math.max(p.life / p.maxLife, 0);
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = p.color;
+        ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+        ctx.restore();
+      }
+    }
+
+    // FLOATING TEXT
+    function spawnFloatingText(x, y, text, color = "#ffffff") {
+      floatTexts.push({
+        x,
+        y,
+        text,
+        color,
+        life: 0.9,
+        maxLife: 0.9,
+      });
+    }
+
+    function updateFloatingTexts(delta) {
+      const next = [];
+      for (const ft of floatTexts) {
+        ft.life -= delta;
+        if (ft.life <= 0) continue;
+        ft.y -= 30 * delta; // drift upward
+        next.push(ft);
+      }
+      floatTexts = next;
+    }
+
+    function drawFloatingTexts() {
+      ctx.save();
+      ctx.font = "16px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      for (const ft of floatTexts) {
+        const alpha = Math.max(ft.life / ft.maxLife, 0);
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = ft.color;
+        ctx.fillText(ft.text, ft.x, ft.y);
+      }
+      ctx.restore();
+    }
+
+    function updateCountdown(delta) {
+      countdownTimer += delta;
+
+      if (!countdownShowingGo) {
+        if (countdownTimer >= 0.8) {
+          countdownTimer = 0;
+          countdownValue -= 1;
+
+          if (countdownValue > 0) {
+            overlayText.textContent = String(countdownValue);
+            sfxCountdown();
+          } else {
+            overlayText.textContent = "Go!";
+            countdownShowingGo = true;
+            sfxGo();
+          }
+        }
+      } else {
+        // "Go!" shown
+        if (countdownTimer >= 0.5) {
+          overlayText.textContent = "";
+          gameState = GAME_STATE.PLAYING;
+        }
+      }
+    }
+
+    function startCountdown() {
+      countdownValue = 3;
+      countdownTimer = 0;
+      countdownShowingGo = false;
+      overlayText.textContent = "3";
+      sfxCountdown();
+    }
+
+    function update(delta) {
+      if (gameState === GAME_STATE.COUNTDOWN) {
+        updateCountdown(delta);
+        // Still update particles & floating texts so they don't freeze awkwardly if any exist
+        updateParticles(delta);
+        updateFloatingTexts(delta);
+        return;
+      }
+
+      if (gameState !== GAME_STATE.PLAYING) {
+        // If paused or game over, just update floating UI bits slowly
+        updateParticles(delta);
+        updateFloatingTexts(delta);
+        return;
+      }
+
+      difficultyTimer += delta;
+      worldSpeed = WORLD_SPEED_BASE + Math.min(difficultyTimer * 0.4, 4); // speeds up over time
+
+      // Horizontal movement: keyboard OR touch
+      if (keys["ArrowLeft"] || keys["KeyA"] || touchLeft) {
+        player.x -= MOVE_SPEED;
+      }
+      if (keys["ArrowRight"] || keys["KeyD"] || touchRight) {
+        player.x += MOVE_SPEED;
+      }
+      player.x = Math.max(40, Math.min(canvas.width - 40, player.x));
+
+      // World scrolling
+      trampolines.forEach(t => t.x -= worldSpeed);
+      obstacles.forEach(o => o.x -= worldSpeed);
+      coins.forEach(c => c.x -= worldSpeed);
+      powerUps.forEach(p => p.x -= worldSpeed);
+
+      // Particles & floating text
+      updateParticles(delta);
+      updateFloatingTexts(delta);
+
+      // Remove off-screen elements
+      trampolines = trampolines.filter(t => t.x + t.width > -100);
+      obstacles = obstacles.filter(o => o.x + o.width > -100);
+      coins = coins.filter(c => c.x + c.radius > -100 && !c.collected);
+      powerUps = powerUps.filter(p => p.x + p.radius > -100 && !p.collected);
+
+      spawnMoreTrampolines();
+
+      // Gravity
+      player.vy += GRAVITY;
+      player.y += player.vy;
+      player.onTrampoline = false;
+
+      // Screen shake decay
+      if (shakeTime > 0) {
+        shakeTime -= delta;
+        if (shakeTime < 0) shakeTime = 0;
+      }
+
+      // Trampoline collisions
+      for (const t of trampolines) {
+        const playerBottom = player.y + player.height;
+        const nextBottom = playerBottom + player.vy;
+        if (
+          playerBottom <= t.y &&
+          nextBottom >= t.y &&
+          player.x + player.width > t.x &&
+          player.x < t.x + t.width
+        ) {
+          player.y = t.y - player.height;
+          player.vy = JUMP_VELOCITY;
+          player.onTrampoline = true;
+
+          // Combo handling: each successful bounce increases multiplier
+          comboCount++;
+          comboMultiplier = 1 + Math.min(comboCount * 0.15, 2); // up to 3x
+          const bounceScore = Math.round(10 * comboMultiplier);
+          score += bounceScore;
+          updateHud();
+
+          player.ragdollTimer = RAGDOLL_TIME;
+          player.ragdollAngle = (Math.random() - 0.5) * 1.5;
+          sfxBounce();
+
+          const centerX = player.x + player.width / 2;
+          const textY = t.y - 15;
+          spawnFloatingText(centerX, textY, "+" + bounceScore, "#ffffff");
+          if (comboMultiplier > 1.0) {
+            spawnFloatingText(centerX, textY - 18, "x" + comboMultiplier.toFixed(1), "#3ad5ff");
+          }
+
+          // Particles at trampoline
+          spawnParticles(centerX, t.y, 12, "#39ff88");
+          break;
+        }
+      }
+
+      // Falling off = game over
+      if (player.y > canvas.height + 100) {
+        sfxGameOver();
+        startShake(0.5, 10);
+        gameOver("You missed a trampoline!");
+      }
+
+      // Obstacles
+      if (player.invincibleTimer > 0) {
+        player.invincibleTimer -= delta;
+      }
+
+      const playerRect = {
+        x: player.x,
+        y: player.y,
+        width: player.width,
+        height: player.height,
+      };
+
+      for (const o of obstacles) {
+        const oRect = {
+          x: o.x,
+          y: o.y,
+          width: o.width,
+          height: o.height,
+        };
+
+        // Dodged score
+        if (!o.scored && o.x + o.width < player.x) {
+          score += 20;
+          o.scored = true;
+          updateHud();
+          spawnFloatingText(o.x + o.width / 2, o.y - 10, "+20", "#ffd93a");
+        }
+
+        if (!o.hit && player.invincibleTimer <= 0 && rectsOverlap(playerRect, oRect)) {
+          o.hit = true;
+
+          const centerX = player.x + player.width / 2;
+          const centerY = player.y + player.height / 2;
+
+          if (shieldCharges > 0) {
+            // Consume shield instead of losing life
+            shieldCharges--;
+            updateHud();
+            sfxShield();
+            startShake(0.2, 6);
+            spawnParticles(centerX, centerY, 16, "#3ad5ff");
+            spawnFloatingText(centerX, centerY - 20, "Shield!", "#3ad5ff");
+            resetCombo();
+          } else {
+            player.lives -= 1;
+            player.invincibleTimer = INVINCIBLE_TIME;
+            updateHud();
+            sfxHit();
+            startShake(0.3, 8);
+            spawnParticles(centerX, centerY, 18, "#ff5a3a");
+            spawnFloatingText(centerX, centerY - 20, "-1 Life", "#ff5a3a");
+            resetCombo();
+
+            if (player.lives <= 0) {
+              sfxGameOver();
+              gameOver("You ran out of lives!");
+              break;
+            }
+          }
+        }
+      }
+
+      // Coins
+      for (const c of coins) {
+        if (c.collected) continue;
+        const dx = (player.x + player.width / 2) - c.x;
+        const dy = (player.y + player.height / 2) - c.y;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        if (dist < c.radius + Math.min(player.width, player.height) / 2) {
+          c.collected = true;
+          score += 50;
+          updateHud();
+          sfxCoin();
+          spawnParticles(c.x, c.y, 14, "#ffd93a");
+          spawnFloatingText(c.x, c.y - 15, "+50", "#ffd93a");
+        }
+      }
+
+      // Power-ups
+      for (const p of powerUps) {
+        if (p.collected) continue;
+        const dx = (player.x + player.width / 2) - p.x;
+        const dy = (player.y + player.height / 2) - p.y;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        if (dist < p.radius + Math.min(player.width, player.height) / 2) {
+          p.collected = true;
+          if (p.type === "shield") {
+            shieldCharges++;
+            updateHud();
+            sfxShield();
+            spawnParticles(p.x, p.y, 18, "#3ad5ff");
+            spawnFloatingText(p.x, p.y - 18, "Shield +1", "#3ad5ff");
+          }
+        }
+      }
+
+      // Timers
+      if (player.ragdollTimer > 0) {
+        player.ragdollTimer -= delta;
+        if (player.ragdollTimer < 0) player.ragdollTimer = 0;
+      }
+    }
+
+    function gameOver(reason) {
+      gameState = GAME_STATE.GAME_OVER;
+
+      if (score > highScore) {
+        highScore = score;
+        saveHighScore();
+        overlayText.innerHTML =
+          `New High Score!<br>Score: ${score}<br><span style="font-size:0.8em;">${reason} – Press Enter, tap canvas, or press Play Again.</span>`;
+      } else {
+        overlayText.innerHTML =
+          `Game Over<br>Score: ${score}<br><span style="font-size:0.8em;">${reason} – Press Enter, tap canvas, or press Play Again.</span>`;
+      }
+
+      updateHud();
+      restartBtn.style.display = "inline-block";
+    }
+
+    function drawBackground() {
+      ctx.save();
+      ctx.globalAlpha = 0.25;
+      const bandY = canvas.height * 0.5;
+      ctx.fillStyle = "#0b0f18";
+      ctx.fillRect(0, bandY, canvas.width, canvas.height - bandY);
+
+      ctx.globalAlpha = 0.35;
+      for (let i = 0; i < 8; i++) {
+        const w = 60 + i * 5;
+        const h = 80 + i * 10;
+        const x = (i * 160 - (Date.now() * 0.06) % (canvas.width + 200)) - 100;
+        const y = canvas.height - h;
+        ctx.fillRect(x, y, w, h);
+      }
+      ctx.restore();
+    }
+
+    function drawTrampolines() {
+      for (const t of trampolines) {
+        ctx.save();
+        ctx.fillStyle = t.color;
+        ctx.fillRect(t.x, t.y, t.width, t.height);
+
+        ctx.strokeStyle = "#ffffff55";
+        ctx.lineWidth = 2;
+        const springs = 4;
+        for (let i = 0; i < springs; i++) {
+          const sx = t.x + (i + 0.5) * (t.width / springs);
+          ctx.beginPath();
+          ctx.moveTo(sx, t.y + t.height);
+          ctx.lineTo(sx, t.y + t.height + 14);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+    }
+
+    function drawObstacles() {
+      for (const o of obstacles) {
+        ctx.save();
+        ctx.fillStyle = o.type === "beam" ? "#ff8a3a" : "#ff3a6a";
+        ctx.fillRect(o.x, o.y, o.width, o.height);
+        ctx.restore();
+      }
+    }
+
+    function drawCoins() {
+      for (const c of coins) {
+        if (c.collected) continue;
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, c.radius, 0, Math.PI * 2);
+        ctx.fillStyle = "#ffd93a";
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = "#fff";
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    function drawPowerUps() {
+      for (const p of powerUps) {
+        if (p.collected) continue;
+        if (p.type === "shield") {
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+          ctx.fillStyle = "#3ad5ff";
+          ctx.fill();
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = "#ffffffcc";
+          ctx.stroke();
+          // little shield icon
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y - 5);
+          ctx.lineTo(p.x - 6, p.y + 4);
+          ctx.lineTo(p.x, p.y + 8);
+          ctx.lineTo(p.x + 6, p.y + 4);
+          ctx.closePath();
+          ctx.fillStyle = "#0b1220";
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+    }
+
+    function drawPlayer() {
+      const { x, y, width, height } = player;
+      const centerX = x + width / 2;
+      const centerY = y + height / 2;
+
+      if (player.ragdollTimer > 0) {
+        const t = 1 - player.ragdollTimer / RAGDOLL_TIME;
+        const angle = player.ragdollAngle * (0.3 + 0.7 * t);
+        ctx.save();
+        ctx.translate(centerX, centerY);
+        ctx.rotate(angle);
+
+        ctx.fillStyle = player.color;
+
+        // Torso
+        ctx.fillRect(-8, -18, 16, 36);
+
+        // Head
+        ctx.beginPath();
+        ctx.arc(0, -28, 10, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Arms
+        ctx.fillRect(-22, -12, 14, 6);
+        ctx.fillRect(8, -12, 14, 6);
+
+        // Legs
+        ctx.fillRect(-12, 14, 6, 18);
+        ctx.fillRect(6, 14, 6, 18);
+
+        ctx.restore();
+      } else {
+        ctx.save();
+        ctx.fillStyle = player.color;
+        ctx.fillRect(x, y, width, height);
+        ctx.beginPath();
+        ctx.arc(centerX, y - 10, 12, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      if (player.invincibleTimer > 0) {
+        ctx.save();
+        ctx.globalAlpha = 0.5;
+        ctx.strokeStyle = "#fff";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x - 4, y - 20, width + 8, height + 30);
+        ctx.restore();
+      }
+    }
+
+    function loop(timestamp) {
+      const dt = (timestamp - lastTimestamp) / 1000 || 0;
+      lastTimestamp = timestamp;
+
+      update(dt);
+
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // Screen shake transform
+      ctx.save();
+      if (shakeTime > 0) {
+        const shakeProgress = shakeTime / shakeMaxTime;
+        const currentMagnitude = shakeMagnitude * shakeProgress;
+        const dx = (Math.random() - 0.5) * currentMagnitude * 2;
+        const dy = (Math.random() - 0.5) * currentMagnitude * 2;
+        ctx.translate(dx, dy);
+      }
+
+      drawBackground();
+      drawTrampolines();
+      drawObstacles();
+      drawCoins();
+      drawPowerUps();
+      drawPlayer();
+      drawParticles();
+
+      ctx.restore();
+
+      // Floating texts (draw on top, no shake)
+      drawFloatingTexts();
+
+      requestAnimationFrame(loop);
+    }
+
+    // Initialize
+    loadHighScore();
+    spawnInitialTrampolines();
+    updateHud();
+    overlayText.textContent = "Choose a color and press Start!";
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
